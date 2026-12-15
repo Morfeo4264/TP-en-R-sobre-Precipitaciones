@@ -1,0 +1,632 @@
+---
+title: "Análisis Climatológico de Precipitaciones en Argentina"
+author: "Luciano Ortiz, Nahuel Armesto, Tomas Romero y Joaquín López Rodríguez"
+date: "4 de junio de 2026"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    collapsed: true
+    smooth_scroll: true
+    theme: journal
+    highlight: kate
+    df_print: paged
+    code_folding: show
+---
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  document.querySelectorAll("summary").forEach(function(el){
+    if(el.textContent.trim() === "Code"){
+      el.textContent = "Código";
+    }
+  });
+  document.querySelectorAll(".dropdown-menu a").forEach(function(btn){
+    if(btn.textContent.includes("Show All Code")){
+      btn.textContent = "Mostrar todo el código";
+    }
+    if(btn.textContent.includes("Hide All Code")){
+      btn.textContent = "Ocultar todo el código";
+    }
+  });
+});
+</script>
+
+<style>
+.list-group-item.active,
+.list-group-item.active:hover,
+.list-group-item.active:focus {
+    background-color: #337ab7 !important;
+    border-color: #337ab7 !important;
+}
+</style>
+
+# Introducción
+
+El presente trabajo tiene como objetivo analizar y visualizar un conjunto de datos con el fin de identificar patrones, tendencias y características relevantes para la materia Introducción a la Recolección de Datos y Análisis Primario. Para ello, se emplean herramientas estadísticas, como RStudio, y representaciones gráficas que permiten describir el comportamiento de las variables estudiadas y facilitar su interpretación.
+
+A lo largo del documento se presentan los datos utilizados, el proceso de preparación y limpieza de la información, las hipótesis planteadas y las conclusiones obtenidas, así como distintos análisis descriptivos y visualizaciones. Estos resultados permiten obtener una visión general de los datos y constituyen una base para futuras investigaciones o procesos de toma de decisiones.
+
+## Problemática y su contexto
+
+La problemática abordada está relacionada con el comportamiento de las lluvias y su impacto en distintos sectores de la sociedad. El aumento o disminución de las precipitaciones puede generar inundaciones, sequías y cambios en las actividades económicas, especialmente en la agricultura y la planificación urbana.
+
+### Descripción del dataset
+
+El dataset utilizado proviene del Servicio Meteorológico Nacional y contiene estadísticas climatológicas normales, centrado principalmente en las precipitaciones registradas en diferentes estaciones meteorológicas del país durante el período 1981–2010.
+
+## Justificación de la elección del dataset
+
+Elegimos este dataset porque permite analizar fenómenos climáticos reales que afectan directamente a la población argentina. Su utilidad radica en que ayuda a identificar zonas con mayores precipitaciones, períodos del año con lluvias más intensas y posibles riesgos asociados a inundaciones. Esta información puede servir para la planificación de obras públicas, sistemas de alerta temprana y estrategias de adaptación frente al cambio climático.
+
+## Preguntas de interés
+
+Basándonos en los datos recolectados nos planteamos las siguientes preguntas:
+
+- **P1** ¿En qué época del año se presentan las precipitaciones más elevadas?
+- **P2** ¿Existen regiones con mayor riesgo de inundación?
+- **P3** ¿Qué zonas requerirán más inversión futura por riesgo hídrico?
+- **P4** ¿Cómo se distribuyen las precipitaciones a lo largo del año entre meses?
+
+---
+
+# Limpieza y Preparación de Datos
+
+## Librerías utilizadas
+
+```{r librerias, message=FALSE, warning=FALSE}
+# install.packages(c("tidyverse", "ggplot2", "scales",
+#                    "RColorBrewer", "ggridges", "treemapify"))
+
+library(tidyverse)     # manipulación de datos y pipes
+library(ggplot2)       # gráficos base
+library(scales)        # formateo de ejes (comas, porcentajes, etc.)
+library(RColorBrewer)  # paletas de colores accesibles
+library(ggridges)      # gráfico de crestas / ridgeline (P4)
+library(treemapify)    # gráfico de treemap (P3)
+library(DT)            #tablas interactivas de búsqueda
+```
+
+## Datos crudos
+
+Los valores se ingresan directamente en el código para que el documento sea autocontenido, sin depender de archivos externos. Los valores faltantes (`S/D` en el dataset original) se reemplazan por `NA`, que R maneja nativamente para ignorarlos en los cálculos.
+
+```{r datos_crudos}
+meses <- c("Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic")
+
+datos_raw <- tribble(
+  ~estacion,                      ~Ene,  ~Feb,  ~Mar,  ~Abr,  ~May,  ~Jun,  ~Jul,  ~Ago,  ~Sep,  ~Oct,  ~Nov,  ~Dic,
+  "La Quiaca Obs.",               97.5,  68.4,  55.9,   8.2,   1.0,   0.5,   0.0,   1.4,   3.5,  16.0,  27.3,  71.9,
+  "Orán Aero",                   216.6, 183.7, 184.2,  70.9,  19.8,   6.3,   4.5,   5.4,  16.3,  60.0, 108.1, 170.1,
+  "Tartagal Aero",               200.2, 182.8, 187.7,  65.3,  22.0,   6.7,   3.6,   5.1,  15.1,  45.0, 110.0, 176.4,
+  "Jujuy Aero",                  153.2, 152.9, 138.9,  49.4,  11.6,   2.8,   3.4,   3.1,   5.4,  28.1,  61.1, 130.4,
+  "Salta Aero",                  192.6, 154.2, 110.6,  33.0,   8.0,   1.5,   3.9,   3.8,   7.6,  25.1,  62.2, 145.6,
+  "Las Lomitas",                 142.4, 116.7, 160.4,  84.6,  57.5,  18.6,  13.1,  16.1,  30.4,  72.5, 119.0, 132.6,
+  "Iguazú Aero",                 177.7, 154.7, 126.5, 169.1, 192.7, 148.3, 115.8,  94.2, 160.3, 237.0, 186.3, 186.9,
+  "Tucumán Aero",                230.6, 172.3, 151.1,  62.5,  25.9,  13.1,   7.4,   8.5,  16.1,  65.1, 103.0, 175.9,
+  "Santiago del Estero Aero",    134.8, 100.6,  91.1,  35.9,  17.2,   6.6,   3.0,   2.0,  12.3,  44.7,  66.7, 114.2,
+  "Resistencia Aero",            161.1, 165.6, 174.4, 202.3,  78.4,  63.8,  30.6,  38.0,  68.9, 134.7, 168.2, 146.9,
+  "Formosa Aero",                165.7, 128.7, 144.8, 175.0,  99.3,  68.9,  47.5,  44.2,  90.8, 142.0, 166.5, 163.4,
+  "Corrientes Aero",             167.3, 161.9, 175.1, 206.6,  91.9,  70.5,  37.5,  47.2,  75.7, 150.7, 184.3, 157.7,
+  "Posadas Aero",                167.2, 154.9, 144.1, 193.8, 138.2, 139.8, 103.3,  93.9, 145.1, 226.0, 181.0, 179.9,
+  "La Rioja Aero",                96.3,  73.6,  65.0,  29.3,   9.0,   2.9,   3.8,   4.2,   9.4,  17.6,  35.9,  65.0,
+  "Catamarca Aero",               83.8,  69.2,  52.4,  27.0,  12.6,   4.7,   8.1,   3.2,   7.3,  25.9,  50.2,  68.0,
+  "Villa María del Río Seco",    130.6, 119.7, 134.5,  70.4,  21.3,   8.4,  12.5,   6.7,  27.1,  62.6,  89.0, 130.2,
+  "Ceres Aero",                  132.0, 122.4, 153.5,  95.4,  35.4,  18.7,  15.6,  13.0,  36.4,  83.8, 103.2, 143.7,
+  "Reconquista Aero",            141.4, 156.6, 168.3, 155.6,  58.9,  49.3,  31.2,  26.3,  53.1, 114.0, 159.8, 136.4,
+  "Paso de los Libres Aero",     128.0, 154.3, 166.8, 205.0, 129.8, 101.4,  73.7,  56.8, 108.7, 152.6, 149.9, 120.6,
+  "San Juan Aero",                15.7,  18.9,  11.2,   4.4,   4.4,   1.6,   3.5,   3.2,   5.6,   3.6,   7.0,  11.6,
+  "Chamical Aero",               105.0,  95.1,  68.2,  26.6,   9.9,   2.1,   4.9,   1.7,   9.4,  30.4,  42.6,  83.5,
+  "Villa Dolores Aero",          121.1, 102.2,  94.4,  42.4,  17.6,   4.7,  13.2,   6.1,  22.9,  35.1,  75.1, 113.3,
+  "Córdoba Aero",                141.0, 115.9, 126.9,  66.3,  21.3,   4.8,  13.5,   9.7,  35.2,  71.9, 118.3, 156.9,
+  "Córdoba Observatorio",        126.3,  97.0, 112.1,  61.3,  18.8,   4.5,  13.3,   8.9,  35.2,  69.8, 112.2, 154.6,
+  "Pilar Obs.",                  132.2, 106.1, 109.6,  63.4,  23.9,   4.9,  13.8,   9.6,  33.1,  66.6, 103.2, 130.1,
+  "Sauce Viejo Aero",             95.4, 112.0, 146.4, 116.2,  49.4,  31.5,  23.9,  28.4,  53.2, 110.5, 128.9, 124.9,
+  "Paraná Aero",                 115.2, 134.8, 155.0, 132.7,  58.3,  38.2,  32.4,  32.4,  61.2, 127.6, 118.7, 141.2,
+  "Monte Caseros Aero",          154.1, 144.7, 154.3, 189.7, 110.9,  88.4,  64.1,  57.5, 107.3, 146.5, 154.0, 134.1,
+  "Concordia Aero",              133.9, 145.7, 156.5, 163.4,  99.7,  82.4,  52.2,  58.7,  85.6, 136.9, 140.8, 121.0,
+  "San Martín (Mza)",             45.0,  36.3,  43.0,  15.8,   9.2,   3.7,   6.8,   6.4,  12.4,  12.7,  20.1,  28.4,
+  "Mendoza Aero",                 50.5,  33.7,  34.9,  16.5,  10.5,   6.3,   8.0,   8.0,  15.1,  10.4,  16.4,  24.3,
+  "Mendoza Observatorio",         40.0,  43.0,  38.7,  19.6,  12.9,   8.7,  10.9,  10.4,  18.8,  13.7,  20.7,  28.0,
+  "San Luis Aero",               119.5,  97.5,  98.9,  41.4,  19.8,   5.7,  11.2,   8.6,  24.3,  40.5,  80.4, 110.1,
+  "Villa Reynolds Aero",         103.7,  85.7,  94.6,  55.0,  28.5,   9.5,  18.8,  17.1,  35.2,  58.8,  85.9, 113.1,
+  "Río Cuarto Aero",             144.5,  90.6, 107.8,  64.7,  31.5,   8.4,  14.5,  13.9,  40.1,  75.4, 128.7, 138.6,
+  "Marcos Juárez Aero",          114.3, 115.0, 108.1,  96.3,  36.8,  15.8,  17.0,  21.2,  43.1,  94.6, 101.1, 148.3,
+  "Rosario Aero",                111.8, 120.6, 144.8, 111.8,  59.0,  27.7,  24.7,  32.4,  47.4, 108.5, 112.3, 120.6,
+  "Gualeguaychú Aero",           109.6, 102.5, 131.6, 113.9,  82.7,  56.0,  50.6,  54.4,  71.0, 110.1, 119.9, 116.5,
+  "Malargüe Aero",                25.0,  26.4,  33.5,  22.9,  26.9,  38.7,  34.1,  30.1,  23.9,  19.6,  22.3,  29.6,
+  "San Rafael Aero",              61.0,  42.8,  37.2,  26.1,  15.6,   9.1,  13.2,  16.0,  27.4,  30.5,  38.6,  45.3,
+  "General Pico Aero",           111.2, 102.7, 143.8,  70.4,  32.8,  17.4,  22.0,  24.9,  55.2,  87.2,  99.8, 124.4,
+  "Laboulaye Aero",              120.7, 105.7, 138.8,  83.4,  36.0,  11.7,  17.6,  17.2,  47.3,  91.0, 105.0, 128.7,
+  "Pehuajó Aero",                119.6, 101.2, 149.3,  79.9,  49.0,  25.8,  24.0,  28.8,  63.6, 116.1, 104.3, 107.0,
+  "Junín Aero",                  132.3, 118.8, 133.2, 109.1,  61.2,  26.8,  31.5,  32.4,  55.3, 122.8, 110.7, 110.0,
+  "9 de Julio",                  127.9, 114.2, 144.8, 110.3,  60.8,  38.4,  38.3,  35.2,  61.7, 113.0, 108.8, 106.9,
+  "San Miguel",                  116.3, 128.6, 118.0, 110.1,  74.1,  51.4,  59.7,  58.6,    NA, 124.9, 121.5, 108.4,
+  "El Palomar Aero",             117.5, 115.0, 121.9, 104.3,  78.9,  49.7,  50.3,  54.5,  57.2, 117.7, 106.6, 105.9,
+  "Ezeiza Aero",                 101.7, 113.1, 114.4,  93.2,  76.6,  47.3,  47.2,  55.1,  59.7, 110.5, 103.0,  98.0,
+  "Aeroparque Aero",             117.4, 107.7, 127.6, 105.6,  84.4,  48.7,  52.8,  56.3,  61.7, 110.4, 103.7, 105.2,
+  "Buenos Aires",                138.7, 127.2, 140.1, 118.9,  92.3,  58.7,  60.5,  64.4,  72.2, 127.2, 117.5, 118.9,
+  "La Plata Aero",               108.8, 114.3, 124.5,  86.8,  79.3,  52.6,  61.4,  61.3,  69.8, 110.6, 103.9,  95.2,
+  "Punta Indio B.A.",             84.1, 112.6, 109.2,  95.2,  68.5,  64.7,  64.7,  71.1,  73.3, 100.2, 107.9,  78.7,
+  "Santa Rosa Aero",              94.6,  81.0, 102.3,  58.0,  32.9,  15.5,  21.5,  28.1,  50.9,  74.7,  81.7, 104.3,
+  "Coronel Suárez Aero",         112.3,  80.4,  95.9,  70.9,  47.4,  22.1,  28.5,  32.4,  58.1,  99.7,  74.3,  84.1,
+  "Tandil Aero",                 108.5,  90.2,  98.8,  71.3,  59.7,  37.2,  37.6,  45.2,  58.6,  97.7,  94.6,  79.2,
+  "Dolores Aero",                108.4,  99.8,  90.4,  97.4,  58.7,  59.9,  59.6,  59.0,    NA, 102.1, 108.7,  83.9,
+  "Tres Arroyos",                 85.1,  99.5,  83.5,  74.5,  59.3,  34.5,  43.2,  42.3,  63.1,  82.5,  88.3,  80.0,
+  "Mar del Plata Aero",           94.9,  93.9,  95.7,  85.5,  66.4,  57.4,  55.7,  55.9,  57.3,  89.3,  81.3,  92.8,
+  "Neuquén Aero",                 12.9,  11.9,  23.6,  15.3,  21.1,  23.5,  15.9,  11.4,  19.3,  20.3,  14.5,  11.2,
+  "Bahía Blanca Aero",            67.1,  67.1,  75.2,  54.5,  41.2,  31.5,  31.1,  34.5,  51.6,  73.3,  56.8,  67.3,
+  "Bariloche Aero",               20.0,  15.3,  35.2,  58.9, 130.1, 170.1, 122.1, 101.4,  56.5,  49.4,  29.3,  23.4,
+  "Viedma Aero",                  31.4,  43.0,  54.1,  41.8,  28.8,  25.6,  26.0,  22.3,  25.2,  30.3,  23.6,  21.3,
+  "Esquel Aero",                  18.8,  18.4,  24.5,  43.1,  65.0,  79.4,  60.2,  47.0,  35.7,  28.3,  20.8,  20.8,
+  "Trelew Aero",                  13.6,  18.9,  23.3,  24.8,  26.3,  22.2,  17.8,  13.9,  14.6,  19.2,  13.7,  13.9,
+  "Comodoro Rivadavia Aero",      11.6,  14.4,  18.2,  25.4,  37.4,  35.9,  23.4,  20.1,  20.1,  16.4,  14.5,  10.1,
+  "San Julián Aero",              14.3,  22.5,  23.4,  19.1,  31.1,  33.7,  22.5,  18.3,  14.3,  17.3,  14.9,  20.2,
+  "Río Gallegos Aero",            27.7,  27.1,  26.7,  26.7,  26.9,  18.3,  19.2,  16.9,  13.3,  16.9,  22.7,  25.9,
+  "Río Grande B.A.",              36.0,  29.7,  27.2,  28.8,  29.4,  26.7,  23.9,  20.7,  17.1,  18.5,  27.0,  36.0
+)
+
+glimpse(datos_raw)
+```
+
+```{r tabla_datos, warning=FALSE}
+datatable(
+  datos_raw,
+  rownames  = FALSE,
+  filter    = "top",
+  options   = list(
+    pageLength = 10,
+    scrollX    = TRUE,
+    autoWidth  = FALSE,
+    columnDefs = list(
+      list(width = '80px', targets = "_all")  # fuerza ancho fijo en todas las columnas
+    ),
+    language   = list(
+      search      = "Buscar:",
+      lengthMenu  = "Mostrar _MENU_ filas",
+      info        = "Mostrando _START_ a _END_ de _TOTAL_ estaciones",
+      paginate    = list(previous = "Anterior", `next` = "Siguiente")
+    )
+  )
+)
+```
+
+## Transformación a formato largo
+
+`pivot_longer` convierte las 12 columnas de mes en dos columnas: `mes` y `precip_mm`. Esto es necesario porque ggplot2 y dplyr esperan una observación por fila. Se filtran los `NA` para no cargar valores vacíos en ningún cálculo posterior. Además, se asigna la estación del año (hemisferio sur) y la región geográfica a cada registro.
+
+```{r transformacion}
+datos_long <- datos_raw %>%
+  pivot_longer(
+    cols      = Ene:Dic,
+    names_to  = "mes",
+    values_to = "precip_mm"
+  ) %>%
+  filter(!is.na(precip_mm)) %>%
+  mutate(
+    mes     = factor(mes, levels = meses),
+    mes_num = as.integer(mes),
+    estacion_anio = case_when(
+      mes_num %in% c(12, 1, 2)  ~ "Verano",
+      mes_num %in% c(3, 4, 5)   ~ "Otoño",
+      mes_num %in% c(6, 7, 8)   ~ "Invierno",
+      mes_num %in% c(9, 10, 11) ~ "Primavera"
+    ),
+    estacion_anio = factor(
+      estacion_anio,
+      levels = c("Verano", "Otoño", "Invierno", "Primavera")
+    ),
+    region = case_when(
+      estacion %in% c("La Quiaca Obs.","Jujuy Aero","Salta Aero",
+                      "Orán Aero","Tartagal Aero") ~ "NOA",
+      estacion %in% c("Tucumán Aero","Santiago del Estero Aero",
+                      "Catamarca Aero","La Rioja Aero","Chamical Aero") ~ "NOA-Centro",
+      estacion %in% c("Las Lomitas","Formosa Aero","Resistencia Aero",
+                      "Corrientes Aero","Posadas Aero","Iguazú Aero",
+                      "Paso de los Libres Aero","Monte Caseros Aero") ~ "NEA",
+      estacion %in% c("Concordia Aero","Reconquista Aero","Ceres Aero",
+                      "Sauce Viejo Aero","Paraná Aero","Gualeguaychú Aero",
+                      "Rosario Aero") ~ "Litoral",
+      estacion %in% c("Buenos Aires","Aeroparque Aero","Ezeiza Aero",
+                      "El Palomar Aero","San Miguel","La Plata Aero",
+                      "Punta Indio B.A.","Dolores Aero","9 de Julio",
+                      "Junín Aero","Pehuajó Aero","Villa María del Río Seco",
+                      "Pilar Obs.","Marcos Juárez Aero") ~ "PBA-Centro",
+      estacion %in% c("Córdoba Aero","Córdoba Observatorio","Río Cuarto Aero",
+                      "Villa Dolores Aero","Laboulaye Aero",
+                      "Coronel Suárez Aero","Tandil Aero","Tres Arroyos",
+                      "Mar del Plata Aero") ~ "PBA-Córdoba",
+      estacion %in% c("San Luis Aero","Villa Reynolds Aero",
+                      "General Pico Aero","Santa Rosa Aero") ~ "Cuyo-Pampa",
+      estacion %in% c("San Juan Aero","Mendoza Aero","Mendoza Observatorio",
+                      "San Martín (Mza)","Tinogasta","San Rafael Aero",
+                      "Malargüe Aero") ~ "Cuyo",
+      estacion %in% c("Neuquén Aero","Bariloche Aero","Esquel Aero",
+                      "Viedma Aero","Trelew Aero","Comodoro Rivadavia Aero",
+                      "San Julián Aero","Río Gallegos Aero",
+                      "Río Grande B.A.","Maquinchao") ~ "Patagonia",
+      TRUE ~ "Otros"
+    )
+  )
+```
+
+## Resumen por estación meteorológica
+
+Se calculan todos los indicadores necesarios antes de graficar, centralizando la lógica en un solo objeto. El **índice de riesgo** pondera: volumen total anual (50%), pico máximo mensual (35%) y coeficiente de variación estacional (15%). Se descartan estaciones con menos de 10 meses de datos.
+
+```{r resumen_estaciones}
+resumen_est <- datos_long %>%
+  group_by(estacion, region) %>%
+  summarise(
+    total_anual     = sum(precip_mm),
+    prom_mensual    = mean(precip_mm),
+    max_mensual     = max(precip_mm),
+    mes_pico        = mes[which.max(precip_mm)],
+    cv              = sd(precip_mm) / mean(precip_mm) * 100,
+    meses_con_datos = n(),
+    .groups = "drop"
+  ) %>%
+  filter(meses_con_datos >= 10) %>%
+  mutate(
+    s_total  = (total_anual  - min(total_anual))  / (max(total_anual)  - min(total_anual)),
+    s_max    = (max_mensual  - min(max_mensual))  / (max(max_mensual)  - min(max_mensual)),
+    s_cv     = (cv           - min(cv))           / (max(cv)           - min(cv)),
+    indice   = 0.50 * s_total + 0.35 * s_max + 0.15 * s_cv,
+    riesgo   = case_when(
+      indice >= 0.70 ~ "Muy Alto",
+      indice >= 0.50 ~ "Alto",
+      indice >= 0.30 ~ "Moderado",
+      TRUE           ~ "Bajo"
+    ),
+    riesgo = factor(riesgo, levels = c("Bajo","Moderado","Alto","Muy Alto"))
+  ) %>%
+  arrange(desc(indice))
+
+# Paleta de colores de riesgo reutilizable en múltiples gráficos
+pal_riesgo <- c("Bajo"     = "#a8d5e2",
+                "Moderado" = "#f9d56e",
+                "Alto"     = "#f4845f",
+                "Muy Alto" = "#c0392b")
+
+summary(resumen_est %>% select(total_anual, prom_mensual, max_mensual, cv, indice))
+```
+
+---
+
+# Análisis Exploratorio
+
+Con los datos procesados se responde cada una de las cuatro preguntas planteadas mediante gráficos específicos. Cada visualización fue elegida para maximizar la claridad del mensaje: barras para comparar magnitudes entre meses, lollipop para rankings con muchas categorías, treemap para jerarquía espacial y ridgeline/heatmap para distribuciones.
+
+## P1 — ¿En qué época del año se presentan las precipitaciones más elevadas?
+
+```{r p1_barras, fig.width=14, fig.height=6, warning=FALSE}
+prom_mes <- datos_long %>%
+  group_by(mes, mes_num, estacion_anio) %>%
+  summarise(prom = mean(precip_mm), .groups = "drop")
+
+media_global <- mean(prom_mes$prom)
+
+ggplot(prom_mes, aes(x = mes, y = prom, fill = estacion_anio)) +
+  geom_col(color = "white", width = 0.8) +
+  geom_hline(yintercept = media_global, linetype = "dashed",
+             color = "gray40", linewidth = 0.7) +
+  geom_text(aes(label = round(prom, 0)),
+            vjust = -0.4, size = 3, fontface = "bold") +
+  annotate("text", x = 0.7, y = media_global + 2,
+           label = paste0("Media global: ", round(media_global, 0), " mm"),
+           hjust = 0, size = 3, color = "gray40") +
+  facet_wrap(~ estacion_anio, scales = "free_x", nrow = 1) +
+  scale_fill_manual(values = c("Verano"    = "#e74c3c",
+                               "Otoño"     = "#e67e22",
+                               "Invierno"  = "#3498db",
+                               "Primavera" = "#2ecc71"),
+                    guide = "none") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title    = "P1 — Precipitación promedio mensual por estación del año",
+    subtitle = "Promedio sobre todas las estaciones meteorológicas | 1981–2010",
+    x = NULL, y = "Precipitación promedio (mm)",
+    caption  = "Fuente: SMN"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5),
+    strip.text    = element_text(face = "bold", size = 11),
+    panel.grid.major.x = element_blank()
+  )
+```
+
+## P2 — ¿Existen regiones con mayor riesgo de inundación?
+
+Se muestra el top 30 de estaciones con mayor índice de riesgo compuesto. El gráfico de tipo *lollipop* se eligió sobre barras porque con más de 60 estaciones las barras se apiñan y pierden legibilidad.
+
+```{r p2_lollipop, fig.width=11, fig.height=12, warning=FALSE}
+top30 <- resumen_est %>% head(30)
+
+ggplot(top30,
+       aes(x = reorder(estacion, indice), y = indice, color = riesgo)) +
+  geom_segment(aes(xend = reorder(estacion, indice), yend = 0),
+               linewidth = 0.8, color = "gray80") +
+  geom_point(size = 4) +
+  geom_text(aes(label = round(indice, 2)),
+            hjust = -0.35, size = 2.8, fontface = "bold") +
+  coord_flip() +
+  scale_color_manual(values = pal_riesgo, name = "Categoría") +
+  scale_y_continuous(limits = c(0, 1.05),
+                     expand = expansion(mult = c(0, 0.05))) +
+  labs(
+    title    = "P2 — Índice de riesgo de inundación por estación (Top 30)",
+    subtitle = "Índice compuesto: volumen anual (50%) + pico mensual (35%) + concentración estacional (15%)",
+    x = NULL, y = "Índice de riesgo (0–1)",
+    caption  = "Fuente: SMN"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5, size = 9),
+    legend.position = "bottom"
+  )
+```
+
+## P3 — ¿Qué zonas requerirán más inversión futura por riesgo hídrico?
+
+Mayor riesgo implica mayor probabilidad de daño y, por ende, más recursos para mitigación, infraestructura pluvial y sistemas de alerta.
+
+### P3a — Treemap por región
+
+```{r p3a_treemap, fig.width=12, fig.height=7, warning=FALSE}
+resumen_region <- resumen_est %>%
+  group_by(region) %>%
+  summarise(
+    total_region     = sum(total_anual),
+    indice_medio     = mean(indice),
+    n_estaciones     = n(),
+    riesgo_dominante = names(sort(table(riesgo), decreasing = TRUE))[1],
+    .groups = "drop"
+  ) %>%
+  mutate(
+    riesgo_dominante = factor(riesgo_dominante,
+                              levels = c("Bajo","Moderado","Alto","Muy Alto"))
+  )
+
+ggplot(resumen_region,
+       aes(area  = total_region,
+           fill  = riesgo_dominante,
+           label = paste0(region, "\n",
+                          round(total_region / 1000, 1), " miles mm\n",
+                          n_estaciones, " estaciones"))) +
+  geom_treemap(color = "white", linewidth = 2) +
+  geom_treemap_text(color = "white", place = "centre",
+                    size = 11, fontface = "bold") +
+  scale_fill_manual(values = pal_riesgo, name = "Riesgo dominante") +
+  labs(
+    title    = "P3a — Zonas prioritarias de inversión hídrica por región",
+    subtitle = "Área proporcional al total de precipitación acumulada regional | Color = riesgo dominante",
+    caption  = "Fuente: SMN"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5)
+  )
+```
+
+### P3b — Boxplot por región
+
+```{r p3b_boxplot, fig.width=11, fig.height=7, warning=FALSE}
+ggplot(resumen_est,
+       aes(x = reorder(region, indice, FUN = median),
+           y = indice,
+           fill = riesgo)) +
+  geom_boxplot(outlier.shape = 21, outlier.size = 2.5,
+               alpha = 0.85, color = "gray30") +
+  geom_jitter(aes(color = riesgo), width = 0.15, size = 1.8, alpha = 0.6) +
+  coord_flip() +
+  scale_fill_manual(values  = pal_riesgo, guide = "none") +
+  scale_color_manual(values = pal_riesgo, name = "Riesgo") +
+  labs(
+    title    = "P3b — Distribución del índice de riesgo por región",
+    subtitle = "Cada punto es una estación meteorológica | Regiones ordenadas por mediana",
+    x = NULL, y = "Índice de riesgo (0–1)",
+    caption  = "Fuente: SMN"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5),
+    legend.position = "bottom"
+  )
+```
+
+## P4 — ¿Cómo se distribuyen las precipitaciones a lo largo del año?
+
+### P4a — Ridgeline por mes
+
+El gráfico de crestas muestra la distribución completa de valores por mes (no solo el promedio), lo que permite ver la variabilidad entre estaciones en cada período.
+
+```{r p4a_ridgeline, fig.width=12, fig.height=9, warning=FALSE, message=FALSE}
+ggplot(datos_long,
+       aes(x = precip_mm, y = fct_rev(mes), fill = estacion_anio)) +
+  geom_density_ridges(alpha = 0.75, scale = 1.8,
+                      quantile_lines = TRUE, quantiles = 2,
+                      color = "white") +
+  scale_fill_manual(values = c("Verano"    = "#e74c3c",
+                               "Otoño"     = "#e67e22",
+                               "Invierno"  = "#3498db",
+                               "Primavera" = "#2ecc71"),
+                    name = "Estación") +
+  scale_x_continuous(limits = c(0, 280),
+                     labels = label_number(suffix = " mm")) +
+  labs(
+    title    = "P4a — Distribución de precipitaciones por mes (todas las estaciones)",
+    subtitle = "La línea central en cada cresta marca la mediana | 1981–2010",
+    x = "Precipitación mensual (mm)", y = NULL,
+    caption  = "Fuente: SMN"
+  ) +
+  theme_ridges(grid = FALSE, center_axis_labels = TRUE) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5),
+    legend.position = "right"
+  )
+```
+
+### P4b — Heatmap mes × región
+
+El heatmap permite detectar de un vistazo en qué meses cada región concentra sus precipitaciones.
+
+```{r p4b_heatmap, fig.width=13, fig.height=7, warning=FALSE}
+heatmap_data <- datos_long %>%
+  group_by(region, mes, estacion) %>%
+  summarise(prom = mean(precip_mm), .groups = "drop") %>%
+  filter(region != "Otros")
+
+ggplot(heatmap_data,
+       aes(x = mes,
+           y = reorder(region, prom, FUN = mean),
+           fill = prom)) +
+  geom_tile(color = "white", linewidth = 0.5) +
+  geom_text(aes(label = round(prom, 0)),
+            size = 2.8, fontface = "bold", color = "gray10") +
+  scale_fill_distiller(palette = "YlGnBu", direction = 1,
+                       name = "mm prom.",
+                       labels = label_number(suffix = " mm")) +
+  labs(
+    title    = "P4b — Distribución mensual de precipitación por región",
+    subtitle = "Cada celda = precipitación promedio mensual | Color más oscuro = más lluvia",
+    x = NULL, y = NULL,
+    caption  = "Fuente: SMN"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title    = element_text(face = "bold", hjust = 0.5),
+    plot.subtitle = element_text(color = "gray50", hjust = 0.5),
+    axis.text.x   = element_text(face = "bold"),
+    axis.text.y   = element_text(face = "bold"),
+    panel.grid    = element_blank()
+  )
+```
+
+---
+
+# Conclusiones
+
+## Hallazgos principales
+
+```{r resumen_consola, echo=FALSE}
+# P1
+prom_est_anio <- datos_long %>%
+  group_by(estacion_anio) %>%
+  summarise(prom = mean(precip_mm), .groups = "drop") %>%
+  arrange(desc(prom))
+
+cat("[P1] Promedio mensual por estación del año:\n")
+for (i in seq_len(nrow(prom_est_anio))) {
+  cat(sprintf("  %d. %-12s → %.1f mm\n", i,
+              as.character(prom_est_anio$estacion_anio[i]),
+              prom_est_anio$prom[i]))
+}
+
+# P2
+cat("\n[P2] Estaciones con riesgo Muy Alto:\n")
+resumen_est %>%
+  filter(riesgo == "Muy Alto") %>%
+  select(estacion, total_anual, max_mensual, indice) %>%
+  { for (i in seq_len(nrow(.))) {
+      cat(sprintf("  • %-28s | Anual: %5.0f mm | Pico: %4.0f mm | Índice: %.2f\n",
+                  .$estacion[i], .$total_anual[i],
+                  .$max_mensual[i], .$indice[i]))
+    }
+  }
+
+# P3
+cat("\n[P3] Regiones con mayor índice medio de riesgo:\n")
+resumen_region %>%
+  arrange(desc(indice_medio)) %>%
+  head(4) %>%
+  { for (i in seq_len(nrow(.))) {
+      cat(sprintf("  %d. %-15s | Índice medio: %.2f | Riesgo dominante: %s\n",
+                  i, .$region[i], .$indice_medio[i],
+                  as.character(.$riesgo_dominante[i])))
+    }
+  }
+
+# P4
+prom_mes_global <- datos_long %>%
+  group_by(mes) %>%
+  summarise(prom = mean(precip_mm), .groups = "drop") %>%
+  arrange(desc(prom))
+
+cat("\n[P4] Meses más lluviosos (promedio nacional):\n")
+for (i in 1:4) {
+  cat(sprintf("  %d. %s → %.1f mm\n", i,
+              as.character(prom_mes_global$mes[i]),
+              prom_mes_global$prom[i]))
+}
+cat("  Meses más secos:\n")
+for (i in (nrow(prom_mes_global) - 1):nrow(prom_mes_global)) {
+  cat(sprintf("  • %s → %.1f mm\n",
+              as.character(prom_mes_global$mes[i]),
+              prom_mes_global$prom[i]))
+}
+```
+
+## Reflexión final
+
+El análisis evidencia una marcada heterogeneidad en la distribución espacial y temporal de las precipitaciones en Argentina. Las regiones del NEA y el NOA concentran los mayores volúmenes y picos, con claro predominio estival, mientras que la Patagonia presenta un patrón inverso con máximos invernales. Esta información resulta clave para orientar políticas de gestión hídrica, diseño de infraestructura y sistemas de alerta temprana frente a eventos extremos.
+
+## Resolución de las preguntas de interés
+
+**P1 — ¿En qué época del año se presentan las precipitaciones más elevadas?**
+En el **verano** (dic–feb), con un promedio de ~101 mm mensuales, seguido por otoño (~77 mm), primavera (~70 mm) e invierno (~32 mm). Los meses más lluviosos a nivel nacional son **enero (106 mm)**, **marzo (104 mm)** y **diciembre (99 mm)**; los más secos, **agosto (30 mm)** y **julio (31 mm)**. El invierno recibe menos de un tercio de la lluvia del verano.
+
+**P2 — ¿Existen regiones con mayor riesgo de inundación?**
+Sí. El **NEA** concentra el mayor riesgo: Iguazú (índice 0,86), Posadas (0,82), Corrientes (0,73), Paso de los Libres (0,71) y Resistencia (0,70) están en la categoría *Muy Alto*, junto con Tucumán (0,70) del NOA-Centro. Les siguen estaciones del NOA (Orán, Tartagal) y del Litoral (Reconquista, Concordia) con riesgo *Alto*. Iguazú y Posadas además superan los 1.800 mm anuales. En el otro extremo, Neuquén, Trelew, Río Gallegos y San Juan tienen índices cercanos a cero.
+
+**P3 — ¿Qué zonas requerirán más inversión futura por riesgo hídrico?**
+Según el índice medio por región, la prioridad es:
+
+1. **NEA** (0,71): prioridad máxima, con riesgo dominante alto y el patrón más homogéneo entre estaciones.
+2. **NOA** (0,56) y **Litoral** (0,53): prioridad alta; picos estivales marcados y precipitación acumulada considerable.
+3. **PBA-Centro** (0,46): índice intermedio, pero es la región con mayor precipitación acumulada total (muchas estaciones) y con la mayor población expuesta, por lo que justifica inversión en drenaje urbano pese a no tener picos extremos.
+4. **Patagonia** (0,15) y **Cuyo** (0,14): prioridad baja en términos de inundación; su desafío es más bien de escasez hídrica.
+
+**P4 — ¿Cómo se distribuyen las precipitaciones a lo largo del año?**
+La distribución es **fuertemente estacional y desigual entre regiones**. La mayor parte del país (NOA, Cuyo, Córdoba, Pampa) tiene un régimen **monzónico/estival**, con máximos entre diciembre y marzo y un invierno casi seco. El NEA y el Litoral muestran un régimen más parejo, con máximo en otoño (marzo–abril). La **Patagonia andina** (Bariloche, Esquel) invierte el patrón, con máximos en invierno (junio), mientras que la Patagonia atlántica tiene valores bajos y casi constantes todo el año. El ridgeline confirma además que la dispersión entre estaciones es mayor en los meses lluviosos que en los secos.
+
+## Conclusión general
+
+Los datos permiten responder las cuatro preguntas: la lluvia se concentra en verano, el **NEA** es la región con mayor riesgo hídrico y por lo tanto la primera candidata a inversión en infraestructura y alerta temprana, y el régimen anual cambia de forma marcada entre el noreste, el centro del país y la Patagonia. Estos resultados son una **primera aproximación descriptiva**, útil para orientar prioridades, pero no reemplazan un estudio hidrológico detallado.
+
+## Limitaciones, pendientes y aspectos a mejorar
+
+### Limitaciones del análisis
+
+- **Solo se usan promedios climatológicos (1981–2010).** Los valores mensuales son normales, no registros diarios ni eventos extremos, por lo que no se pueden medir tormentas intensas, que son las que realmente causan inundaciones.
+- **El índice de riesgo solo considera lluvia.** No incorpora topografía, tipo de suelo, cercanía a ríos, capacidad de drenaje, urbanización ni población expuesta. Las ponderaciones (50/35/15) son una decisión propia, sin validación externa.
+- **El período es antiguo para hablar de "inversión futura".** No refleja tendencias recientes ni proyecciones de cambio climático.
+- **Cobertura desigual de estaciones.** Hay muchas en Pampa Húmeda y pocas en Patagonia, Cuyo y el NOA; las sumas regionales (como en el treemap) quedan sesgadas por la cantidad de estaciones.
+- **Datos faltantes.** San Miguel y Dolores no tienen dato de septiembre; se las conservó (tienen 11 meses) pero sus totales anuales están subestimados.
+- **Normalización min–max sensible a extremos.** Iguazú (máximo) y San Juan (mínimo) fijan la escala de todo el índice.
+
+### Correcciones pendientes en el código
+
+- **Heatmap P4b:** el `group_by(region, mes, estacion)` agrupa por estación además de por región, así que cada celda corresponde a una estación y no al promedio regional (las celdas se superponen). Debería agruparse solo por `region` y `mes`.
+- **Región "Otros":** *Bahía Blanca Aero* no está asignada a ninguna región y cae en "Otros". Debería agregarse a Patagonia o a una región pampeana/sur bonaerense. Además, `Tinogasta` y `Maquinchao` figuran en la asignación pero no existen en los datos.
+- **Asignación regional dudosa:** *Villa María del Río Seco*, *Pilar Obs.* y *Marcos Juárez* son estaciones de Córdoba pero están en "PBA-Centro"; y "PBA-Córdoba" mezcla estaciones cordobesas con el sur bonaerense (Tandil, Tres Arroyos, Mar del Plata). Conviene separar en regiones más coherentes (Córdoba, Buenos Aires Norte, Buenos Aires Sur).
+- **Treemap P3a:** usar la precipitación media por estación (no la suma) para que el área no dependa de cuántas estaciones tiene cada región.
+
+### Mejoras sugeridas
+
+- Complementar con **datos diarios o de eventos extremos** (por ejemplo, precipitación máxima en 24 h) y con series más recientes (2011 en adelante).
+- Incorporar **variables externas**: población, cuencas hidrográficas, historial de inundaciones y mapas de susceptibilidad.
+- Hacer un **análisis de sensibilidad** del índice, probando otras ponderaciones, y comprobar si el ranking de regiones se mantiene.
+- Agregar un **mapa coroplético o de puntos** con las estaciones georreferenciadas (por ejemplo con `sf`, `leaflet` o `ggplot2` + `rnaturalearth`), que facilitaría mucho la lectura de P2 y P3.
+- Agregar **pruebas estadísticas** (por ejemplo, Kruskal-Wallis entre regiones) para respaldar con evidencia las diferencias que hoy solo se ven en los gráficos.
+- Pasar los **hallazgos de la sección "Hallazgos principales" a texto inline con R** (`` `r ...` ``), de modo que los números del informe se actualicen solos si cambian los datos.
+
+# Referencias
+
+- Servicio Meteorológico Nacional (SMN). *Estadísticas Climatológicas Normales 1981–2010*. República Argentina.
